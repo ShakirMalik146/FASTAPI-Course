@@ -1,13 +1,19 @@
-from pydantic import BaseModel
+from datetime import datetime
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict
+
 
 class PostCreate(BaseModel):
-    title: str
-    content: str
-
+    caption: str
 
 
 class PostResponse(BaseModel):
-    id: int
-    title: str
-    content: str
+    model_config = ConfigDict(from_attributes=True)
 
+    id: UUID
+    caption: str | None
+    url: str
+    file_type: str
+    file_name: str
+    created_at: datetime | None
