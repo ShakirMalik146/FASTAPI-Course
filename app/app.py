@@ -1,45 +1,102 @@
-from fastapi import FastAPI, HTTPException
-from app.schemas import PostCreate, PostResponse
-from app.db import Post, create_db_and_tables, get_async_session
-from sqlalchemy.ext.asyncio import AsyncSession
 from contextlib import asynccontextmanager
+import fastapi
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+if __package__:
+    from .db import Post, create_db_and_tables, get_async_session
+    from .schemas import PostCreate, PostResponse
+else:
+    from db import Post, create_db_and_tables, get_async_session
+    from schemas import PostCreate, PostResponse
+
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(_app: fastapi.FastAPI):
+    del _app
     await create_db_and_tables()
     yield
 
-app = FastAPI(lifespan=lifespan)
 
-text_posts = {
-    1: {"id": 1, "title": "Backend Tip", "content": "Keep API routes thin and put business logic inside service functions."},
-    2: {"id": 2, "title": "Database Rule", "content": "Index columns you frequently filter or join on in PostgreSQL."},
-    3: {"id": 3, "title": "Memory Guard", "content": "Validate facts before writing them into shared agent memory."},
-    4: {"id": 4, "title": "Quote", "content": "Simplicity is prerequisite for reliability."},
-    5: {"id": 5, "title": "Testing Habit", "content": "Write a pytest check for every bug you fix so it stays fixed."},
-    6: {"id": 6, "title": "Token Budget", "content": "Cap max steps per agent loop to prevent runaway API costs."},
-    7: {"id": 7, "title": "Game Dev Note", "content": "Use delta time for movement so physics stay frame-rate independent."},
-    8: {"id": 8, "title": "Git Workflow", "content": "Commit small, clear changes often with descriptive messages."},
-    9: {"id": 9, "title": "Question", "content": "Do you prefer FastAPI or Django for your first project?"},
-    10: {"id": 10, "title": "Mini Announcement", "content": "Starting clean, modular Python code in VS Code today."},
-}
+app = fastapi.FastAPI(lifespan=lifespan)
+
+
+async def _save_post(
+    session: AsyncSession,
+    *,
+    caption: str,
+    url: str,
+    file_type: str,
+    file_name: str,
+) -> Post:
+    post = Post(
+        caption=caption,
+        url=url,
+        file_type=file_type,
+        file_name=file_name,
+    )
+    session.add(post)
+    await session.commit()
+    await session.refresh(post)
+    return post
+
+
+@app.post("/upload")
+async def upload_file(
+    file: fastapi.UploadFile = fastapi.File(...),
+    caption: str = fastapi.Form(""),
+    session: AsyncSession = fastapi.Depends(get_async_session),
+) -> PostResponse:
+    return await _save_post(
+        session,
+        caption=caption,
+        url="dummy url",
+        file_type="photo",
+        file_name=file.filename or "dummy name",
+    )
+
+
+@app.get("/feed")
+async def get_feed(
+    session: AsyncSession = fastapi.Depends(get_async_session),
+) -> list[PostResponse]:
+    result = await session.execute(select(Post).order_by(Post.created_at.desc()))
+    return list(result.scalars().all())
+
 
 @app.get("/posts")
-def get_all_posts(limit: int):
-    posts = list(text_posts.values())
-    if limit:
-        return posts[:limit]
-    return posts
+async def get_all_posts(
+    limit: int | None = None,
+    session: AsyncSession = fastapi.Depends(get_async_session),
+) -> list[PostResponse]:
+    stmt = select(Post)
+    if limit is not None:
+        stmt = stmt.limit(limit)
+    result = await session.execute(stmt)
+    return list(result.scalars().all())
 
 
 @app.get("/posts/{id}")
-def get_post(id: int) -> PostResponse:
-    if id not in text_posts:
-        raise HTTPException(status_code=404, detail="Post not Found")
-    return text_posts[id]
+async def get_post(
+    id: int,
+    session: AsyncSession = fastapi.Depends(get_async_session),
+) -> PostResponse:
+    result = await session.execute(select(Post).where(Post.id == id))
+    post = result.scalar_one_or_none()
+    if not post:
+        raise fastapi.HTTPException(status_code=404, detail="Post not found")
+    return post
+
 
 @app.post("/posts")
-def create_post(post: PostCreate) -> PostResponse:
-    new_post = {"title": post.title, "content": post.content}
-    text_posts[max(text_posts.keys()) + 1] = new_post
-    return new_post         
+async def create_post(
+    post: PostCreate,
+    session: AsyncSession = fastapi.Depends(get_async_session),
+) -> PostResponse:
+    return await _save_post(
+        session,
+        caption=post.caption,
+        url="dummy url",
+        file_type="photo",
+        file_name="dummy name",
+    )
