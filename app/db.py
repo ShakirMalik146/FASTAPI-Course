@@ -2,10 +2,11 @@ from collections.abc import AsyncGenerator
 from datetime import datetime, timezone
 import uuid
 
-from sqlalchemy import Column, String, Text, DateTime
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import Column, String, Text, DateTime, ForeignKey, Uuid
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
+from fastapi_users.db import SQLAlchemyBaseUserTableUUID
+
 
 
 DATABASE_URL = "sqlite+aiosqlite:///./test.db"
@@ -13,10 +14,14 @@ DATABASE_URL = "sqlite+aiosqlite:///./test.db"
 class Base(DeclarativeBase):
     pass
 
+class User(SQLAlchemyBaseUserTableUUID, Base):
+    pass
+
 class Post(Base):
     __tablename__ = "posts" 
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id = Column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id = Column(Uuid, ForeignKey("user.id"), nullable=False)
     caption = Column(Text)
     url = Column(String, nullable=False)
     file_type = Column(String, nullable=False)
