@@ -1,7 +1,7 @@
 [project]
 name = "fastapi-course"
 version = "0.1.0"
-description = "Add your description here"
+description = "A tiny social media app built while learning FastAPI"
 readme = "README.md"
 authors = [
     { name = "Shakir", email = "150682720+ShakirMalik146@users.noreply.github.com" }
